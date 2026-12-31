@@ -136,6 +136,9 @@ func (m *mockStore) AdoptTargetChanges(context.Context, int64, int64, string, []
 func (m *mockStore) ListNodes(_ context.Context, _ int64, _ string, _ int) ([]tools.Node, error) {
 	return m.listNodes, m.listNodesErr
 }
+func (m *mockStore) ListFacts(_ context.Context, _ int64, _, _ int) ([]tools.Node, int, error) {
+	return m.listNodes, len(m.listNodes), m.listNodesErr
+}
 func (m *mockStore) NodeDetail(context.Context, int64) (*tools.Node, error) { return nil, nil }
 func (m *mockStore) AddEdge(context.Context, int64, string, int64) error    { return nil }
 func (m *mockStore) ProveGoal(context.Context, int64, int64, int64) error   { return nil }
@@ -171,9 +174,6 @@ func (m *mockStore) ListScopeEntries(context.Context, int64) ([]tools.ScopeEntry
 }
 func (m *mockStore) ApproveScopeEntry(context.Context, int64, string, int64) error { return nil }
 func (m *mockStore) DeleteScopeEntry(context.Context, int64, string, int64) error  { return nil }
-func (m *mockStore) AddTaskScopes(_ context.Context, _ int64, entries []tools.ScopeInput, _, _ string) ([]tools.ScopeResult, error) {
-	return make([]tools.ScopeResult, len(entries)), nil
-}
 func (m *mockStore) AddTaskScope(context.Context, int64, string, string, string, string) (bool, error) {
 	return false, nil
 }

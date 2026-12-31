@@ -40,6 +40,7 @@ type Store interface {
 	ClaimIntent(ctx context.Context, explorationID, nodeID int64, owner string, lease time.Duration) (*IntentClaim, error)
 	RenewIntentClaims(ctx context.Context, explorationID int64, nodeIDs []int64, holder string, lease time.Duration) error
 	ListNodes(ctx context.Context, explorationID int64, kind string, limit int) ([]Node, error)
+	ListFacts(ctx context.Context, explorationID int64, limit, offset int) ([]Node, int, error)
 	NodeDetail(ctx context.Context, nodeID int64) (*Node, error)
 	ExplorationNode(ctx context.Context, explorationID, nodeID int64) (*Node, error)
 	AddEdge(ctx context.Context, from int64, rel string, to int64) error
@@ -60,9 +61,6 @@ type Store interface {
 
 	// Task scope
 	AddTaskScope(ctx context.Context, taskID int64, kind, value, reason, source string) (pending bool, err error)
-	// AddTaskScopes records the entries of one call, which take effect or wait
-	// for approval together; the results are in the order of entries.
-	AddTaskScopes(ctx context.Context, taskID int64, entries []ScopeInput, reason, source string) ([]ScopeResult, error)
 	ListTaskScope(ctx context.Context, taskID int64) ([]int64, error)
 	ListScopeRules(ctx context.Context, taskID int64) ([]ScopeRule, error)
 	IsInScope(ctx context.Context, taskID int64, target string) (bool, string, string, error)
@@ -237,9 +235,6 @@ type AssetInput struct {
 	ServiceName   string           `json:"service_name,omitempty"`
 	ServiceIP     string           `json:"service_ip,omitempty"`
 
-	// service (either)
-	Software *Software `json:"software,omitempty"`
-
 	// service (other)
 	Port  int    `json:"port,omitempty"`
 	Proto string `json:"proto,omitempty"`
@@ -247,37 +242,6 @@ type AssetInput struct {
 	// endpoint
 	Method string           `json:"method,omitempty"`
 	Params []map[string]any `json:"params,omitempty"`
-}
-
-// Software is the software a service runs. It is stored and replaced as one
-// value, so a version never outlives the product it was detected with.
-type Software struct {
-	Product   string   `json:"product,omitempty"`
-	Version   string   `json:"version,omitempty"`
-	ExtraInfo string   `json:"extra_info,omitempty"`
-	CPE       []string `json:"cpe,omitempty"`
-}
-
-// Clean returns s without surrounding spaces and empty CPE names, or nil if
-// nothing is left.
-func (s *Software) Clean() *Software {
-	if s == nil {
-		return nil
-	}
-	out := Software{
-		Product:   strings.TrimSpace(s.Product),
-		Version:   strings.TrimSpace(s.Version),
-		ExtraInfo: strings.TrimSpace(s.ExtraInfo),
-	}
-	for _, c := range s.CPE {
-		if c = strings.TrimSpace(c); c != "" {
-			out.CPE = append(out.CPE, c)
-		}
-	}
-	if out.Product == "" && out.Version == "" && out.ExtraInfo == "" && len(out.CPE) == 0 {
-		return nil
-	}
-	return &out
 }
 
 // PortService is a port number and optional service name for an IP asset.
@@ -328,23 +292,6 @@ type ScopeCheck struct {
 	Rule    string
 }
 
-// ScopeInput is an entry to add to a task's scope.
-type ScopeInput struct {
-	Kind  string `json:"kind"`
-	Value string `json:"value"`
-}
-
-// ScopeResult is what became of a ScopeInput: the rule stored and whether it
-// waits for approval, or why it was not stored. HeldByPolicy is set when it
-// waits although the call was the first to give the task a host scope, because
-// the server blocks targets that are not in scope.
-type ScopeResult struct {
-	Rule         string
-	Pending      bool
-	HeldByPolicy bool
-	Err          error
-}
-
 // ScopeEntry is one row of a task's scope or of the scope of a company the
 // task covers, as the operator reviews it. Table is "task" or "company".
 type ScopeEntry struct {
@@ -356,9 +303,6 @@ type ScopeEntry struct {
 	Source  string `json:"source,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	Pending bool   `json:"pending"`
-	// WithCompany marks a pending company line that approving the company's
-	// own entry enforces.
-	WithCompany bool `json:"with_company,omitempty"`
 	// AutoApproved marks an agent entry the auto-approve opt-in enforced
 	// without the operator's approval.
 	AutoApproved bool `json:"auto_approved,omitempty"`
@@ -655,10 +599,9 @@ func IntentKey(summary string, assetIDs []int64) string {
 }
 
 type Constraint struct {
-	ID     int64  `json:"id"`
-	Kind   string `json:"kind"`
-	Text   string `json:"text"`
-	Origin string `json:"origin,omitempty"`
+	ID   int64  `json:"id"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
 }
 
 // CredentialInput holds the parameters for saving a discovered credential.

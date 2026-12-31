@@ -115,6 +115,10 @@ func (m *mockStore) ListNodes(_ context.Context, _ int64, _ string, _ int) ([]No
 	return nil, nil
 }
 
+func (m *mockStore) ListFacts(_ context.Context, _ int64, _, _ int) ([]Node, int, error) {
+	return nil, 0, nil
+}
+
 func (m *mockStore) NodeDetail(_ context.Context, _ int64) (*Node, error) {
 	return &Node{ID: 1, Kind: "fact", State: "confirmed"}, nil
 }
@@ -185,14 +189,6 @@ func (m *mockStore) ApproveScopeEntry(_ context.Context, _ int64, _ string, _ in
 
 func (m *mockStore) DeleteScopeEntry(_ context.Context, _ int64, _ string, _ int64) error {
 	return nil
-}
-
-func (m *mockStore) AddTaskScopes(_ context.Context, _ int64, entries []ScopeInput, _, _ string) ([]ScopeResult, error) {
-	out := make([]ScopeResult, len(entries))
-	for i, e := range entries {
-		out[i].Rule = e.Value
-	}
-	return out, nil
 }
 
 func (m *mockStore) AddTaskScope(_ context.Context, _ int64, _, _, _, _ string) (bool, error) {
